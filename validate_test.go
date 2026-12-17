@@ -26,7 +26,7 @@ func (p *formattingProbe) String() string {
 func TestErrorsAggregate(t *testing.T) {
 	var errs Errors
 
-	errs.Add(nil) // ignored
+	errs.Add(nil)
 	errs.Add(errors.New("first"))
 	errs.Addf("second %d", 2)
 	errs.Require(false, "third %s", "x")
