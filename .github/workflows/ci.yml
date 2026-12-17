@@ -138,8 +138,8 @@ jobs:
           done <<< "$tags"
 
           if [[ -z "$base" ]]; then
-            [[ -z "$target" || "$target" == v1.0.0 ]] || { echo "::error::Missing stable API baseline"; exit 1; }
-            base=v0.2.0
+            echo "::error::Missing stable API baseline"
+            exit 1
           fi
           commit=$(git rev-parse --verify "refs/tags/$base^{commit}")
           git merge-base --is-ancestor "$commit" "$reference"
