@@ -5,6 +5,23 @@ All notable changes to this module are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this module adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [0.1.2] - 2026-12-17
+
+### Changed
+
+- Lower the minimum Go version from 1.27 to 1.20. The public API and error
+  aggregation behavior are unchanged.
+- Clarify how `Require` evaluates arguments and how `Err` preserves wrapped
+  causes in the package documentation and README.
+
+### Added
+
+- Regression tests for duplicate errors, multiple `%w` operands, first-match
+  behavior in `errors.As` and formatting in `Require`.
+- Benchmarks for `Require`, `Addf` and error aggregation.
+
 ## [0.1.1] - 2026-11-09
 
 ### Changed
@@ -33,3 +50,8 @@ import path; the API is unchanged.
   not hold, and `Err` joins them or returns nil. `errors.Is` and `errors.As`
   reach each recorded error.
 - Runnable examples, compiled by `go test`.
+
+[Unreleased]: https://github.com/uchaloop/validate/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/uchaloop/validate/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/uchaloop/validate/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/uchaloop/validate/releases/tag/v0.1.0
