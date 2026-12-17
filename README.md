@@ -30,6 +30,8 @@ import (
 	"github.com/uchaloop/validate"
 )
 
+var _ validate.Validator = Config{}
+
 type Config struct {
 	Host    string
 	Timeout time.Duration
@@ -59,6 +61,13 @@ host is required
 ```
 
 ## How it works
+
+`validate.Validator` requires a single method, `Validate() error`. Return nil
+for a valid value. The declaration above checks at compile time that `Config`
+implements the interface. If you define `Validate` on `*Config`, use
+`var _ validate.Validator = (*Config)(nil)` instead.
+
+Implementations can use `validate.Errors` to report multiple problems.
 
 | Method | Behavior |
 |---|---|

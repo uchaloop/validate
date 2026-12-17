@@ -10,6 +10,12 @@ import (
 	"fmt"
 )
 
+// Validator is implemented by values that check their own validity.
+type Validator interface {
+	// Validate returns nil if the value is valid, or an error describing the problems.
+	Validate() error
+}
+
 // Errors collects validation errors in insertion order. The zero value is ready
 // to use. Do not copy an Errors after first use. Calls that access the same
 // accumulator must be synchronized when any caller may add errors.

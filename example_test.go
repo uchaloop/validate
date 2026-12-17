@@ -7,6 +7,8 @@ import (
 	"github.com/uchaloop/validate"
 )
 
+var _ validate.Validator = Config{}
+
 type Config struct {
 	Host    string
 	Timeout time.Duration
@@ -30,6 +32,14 @@ func Example() {
 	// Output:
 	// timeout must be positive, got -1s
 	// host is required
+}
+
+func ExampleValidator() {
+	var cfg validate.Validator = Config{Host: "store:9000"}
+
+	fmt.Println(cfg.Validate())
+	// Output:
+	// timeout must be positive, got 0s
 }
 
 func ExampleErrors_Err_valid() {
