@@ -1,3 +1,3 @@
 module github.com/uchaloop/validate
 
-go 1.27
+go 1.20

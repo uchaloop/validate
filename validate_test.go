@@ -2,22 +2,37 @@ package validate
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"testing"
 )
 
+type nilReceiverError struct{}
+
+func (*nilReceiverError) Error() string { return "typed nil error" }
+
+type formattingProbe struct {
+	calls int
+}
+
+func (p *formattingProbe) String() string {
+	p.calls++
+
+	return "formatted"
+}
+
 func TestErrorsAggregate(t *testing.T) {
-	var e Errors
+	var errs Errors
 
-	e.Add(nil) // ignored
-	e.Add(errors.New("first"))
-	e.Addf("second %d", 2)
-	e.Require(false, "third %s", "x")
-	e.Require(true, "not added")
+	errs.Add(nil) // ignored
+	errs.Add(errors.New("first"))
+	errs.Addf("second %d", 2)
+	errs.Require(false, "third %s", "x")
+	errs.Require(true, "not added")
 
-	err := e.Err()
+	err := errs.Err()
 	if err == nil {
 		t.Fatal("Err() = nil, want aggregated error")
 	}
@@ -34,58 +49,64 @@ func TestErrorsAggregate(t *testing.T) {
 }
 
 func TestEmptyIsNil(t *testing.T) {
-	var e Errors
-	if err := e.Err(); err != nil {
+	var errs Errors
+
+	if err := errs.Err(); err != nil {
 		t.Fatalf("empty Err() = %v, want nil", err)
 	}
 }
 
 func TestErrorsIsCompatible(t *testing.T) {
-	sentinel := errors.New("sentinel")
+	errSentinel := errors.New("sentinel")
 
-	var e Errors
-	e.Add(sentinel)
-	e.Addf("other")
+	var errs Errors
 
-	if !errors.Is(e.Err(), sentinel) {
+	errs.Add(errSentinel)
+	errs.Addf("other")
+
+	if !errors.Is(errs.Err(), errSentinel) {
 		t.Fatal("errors.Is should find the recorded sentinel")
 	}
 }
 
 func TestErrorsPreserveCauses(t *testing.T) {
-	cause := &strconv.NumError{
+	errCause := &strconv.NumError{
 		Func: "ParseInt",
 		Num:  "invalid",
 		Err:  strconv.ErrSyntax,
 	}
 
 	var errs Errors
-	errs.Addf("port: %w", cause)
+
+	errs.Addf("port: %w", errCause)
 	errs.Require(false, "nested: %w", io.EOF)
 
-	result := errs.Err()
-	var got *strconv.NumError
-	if !errors.As(result, &got) || got != cause {
+	err := errs.Err()
+
+	var errGot *strconv.NumError
+
+	if !errors.As(err, &errGot) || errGot != errCause {
 		t.Fatal("typed cause was lost")
 	}
 
-	if !errors.Is(result, strconv.ErrSyntax) || !errors.Is(result, io.EOF) {
+	if !errors.Is(err, strconv.ErrSyntax) || !errors.Is(err, io.EOF) {
 		t.Fatal("wrapped causes were lost")
 	}
 }
 
 func TestErrorsSnapshots(t *testing.T) {
 	var errs Errors
+
 	errs.Addf("first")
 	errs.Addf("second")
 
-	first := errs.Err()
-	if first.Error() != "first\nsecond" || errs.Err().Error() != first.Error() {
+	errFirst := errs.Err()
+	if errFirst.Error() != "first\nsecond" || errs.Err().Error() != errFirst.Error() {
 		t.Fatal("order changed or Err consumed errors")
 	}
 
 	errs.Addf("third")
-	if first.Error() != "first\nsecond" {
+	if errFirst.Error() != "first\nsecond" {
 		t.Fatal("previous result changed after Add")
 	}
 
@@ -96,29 +117,131 @@ func TestErrorsSnapshots(t *testing.T) {
 
 func TestAddNilLeavesEmpty(t *testing.T) {
 	var errs Errors
+
 	errs.Add(nil)
 	if err := errs.Err(); err != nil {
 		t.Fatalf("Err() = %v, want nil", err)
 	}
 }
 
-type nilReceiverError struct{}
-
-func (*nilReceiverError) Error() string { return "typed nil error" }
-
 func TestAddPreservesTypedNil(t *testing.T) {
-	var cause *nilReceiverError
-	var errs Errors
-	errs.Add(cause)
-	result := errs.Err()
-	if result == nil {
+	var (
+		errCause *nilReceiverError
+		errs     Errors
+	)
+
+	errs.Add(errCause)
+	err := errs.Err()
+	if err == nil {
 		t.Fatal("typed nil error was discarded")
 	}
-	var got *nilReceiverError
-	if !errors.As(result, &got) || got != nil {
+
+	var errGot *nilReceiverError
+
+	if !errors.As(err, &errGot) || errGot != nil {
 		t.Fatal("typed nil cause was not preserved")
 	}
-	if result.Error() != "typed nil error" {
-		t.Fatalf("unexpected message: %q", result.Error())
+	if err.Error() != "typed nil error" {
+		t.Fatalf("unexpected message: %q", err.Error())
+	}
+}
+
+func TestErrorsKeepDuplicates(t *testing.T) {
+	var errs Errors
+
+	errCause := errors.New("repeated")
+	errs.Add(errCause)
+	errs.Add(errCause)
+
+	if err := errs.Err(); err == nil || err.Error() != "repeated\nrepeated" {
+		t.Fatalf("duplicate errors: %v", err)
+	}
+}
+
+func TestErrorsJoinSingleCause(t *testing.T) {
+	var errs Errors
+
+	errCause := errors.New("single")
+	errs.Add(errCause)
+
+	joined, ok := errs.Err().(interface{ Unwrap() []error })
+	if !ok {
+		t.Fatal("single error does not support Unwrap() []error")
+	}
+
+	causes := joined.Unwrap()
+	if len(causes) != 1 || causes[0] != errCause {
+		t.Fatalf("unexpected direct causes: %v", causes)
+	}
+}
+
+func TestAddfMultipleCauses(t *testing.T) {
+	var errs Errors
+
+	errs.Addf("read: %w, close: %w", io.EOF, io.ErrClosedPipe)
+	err := errs.Err()
+	if !errors.Is(err, io.EOF) || !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("missing wrapped cause: %v", err)
+	}
+}
+
+func TestErrorsAsFirstMatch(t *testing.T) {
+	var (
+		errs   Errors
+		errGot *strconv.NumError
+	)
+
+	errFirst := &strconv.NumError{Func: "ParseInt", Num: "x", Err: strconv.ErrSyntax}
+	errs.Addf("port: %w", errFirst)
+	errs.Add(&strconv.NumError{Func: "ParseInt", Num: "y", Err: strconv.ErrSyntax})
+
+	if !errors.As(errs.Err(), &errGot) || errGot != errFirst {
+		t.Fatalf("first matching cause: got %v, want %v", errGot, errFirst)
+	}
+}
+
+func TestFormatting(t *testing.T) {
+	tests := []struct {
+		name   string
+		format string
+		args   []any
+	}{
+		{name: "escaped percent", format: "progress: 100%%"},
+		{name: "missing argument", format: "port: %d"},
+		{name: "extra argument", format: "invalid port", args: []any{42}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var added, required Errors
+
+			want := fmt.Errorf(tt.format, tt.args...).Error()
+			added.Addf(tt.format, tt.args...)
+			required.Require(false, tt.format, tt.args...)
+
+			if err := added.Err(); err == nil || err.Error() != want {
+				t.Errorf("Addf: got %v, want %q", err, want)
+			}
+			if err := required.Err(); err == nil || err.Error() != want {
+				t.Errorf("Require: got %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestRequireSkipsFormatting(t *testing.T) {
+	var (
+		errs  Errors
+		probe formattingProbe
+	)
+
+	errs.Require(true, "value: %s", &probe)
+	if probe.calls != 0 || errs.Err() != nil {
+		t.Fatal("a passing check formatted its argument or recorded an error")
+	}
+
+	errs.Require(false, "value: %s", &probe)
+	if probe.calls != 1 {
+		t.Fatalf("String calls = %d, want 1", probe.calls)
 	}
 }

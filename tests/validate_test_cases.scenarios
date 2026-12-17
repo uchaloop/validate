@@ -1,0 +1,95 @@
+Feature: Accumulate validation errors
+
+  # TestErrorsAggregate
+  Scenario: Report all failed checks
+    Given an empty accumulator
+    When Add, Addf and Require record problems alongside a passing check
+    Then the report includes all three problems and omits the passing check
+
+  # TestEmptyIsNil
+  Scenario: Read the zero value
+    Given a new accumulator
+    When Err is called
+    Then the result is nil
+
+  # TestErrorsIsCompatible
+  Scenario: Find a sentinel
+    Given a sentinel and another error
+    When both errors are added
+    Then errors.Is finds the sentinel in the result
+
+  # TestErrorsPreserveCauses
+  Scenario: Inspect nested errors
+    Given a numeric parsing error and an end-of-file error
+    When Addf and Require wrap the errors
+    Then errors.As returns the original parsing error and errors.Is finds both underlying causes
+
+  # TestErrorsSnapshots
+  Scenario: Keep earlier results stable
+    Given two errors added in sequence
+    When Err is called twice and a third error is added
+    Then earlier results retain the first two messages in order
+    And a new result includes all three messages
+
+  # TestAddNilLeavesEmpty
+  Scenario: Ignore a nil error interface
+    Given an empty accumulator
+    When Add receives nil
+    Then Err returns nil
+
+  # TestAddPreservesTypedNil
+  Scenario: Preserve a typed nil
+    Given a nil pointer with a nil-safe Error method
+    When Add receives the pointer as an error
+    Then the result is non-nil and errors.As retrieves the typed nil
+    And formatting uses the receiver's message
+
+  # TestErrorsKeepDuplicates
+  Scenario: Preserve repeated errors
+    Given one error instance
+    When it is added twice
+    Then the report contains its message twice on separate lines
+
+  # TestErrorsJoinSingleCause
+  Scenario: Join a single error
+    Given one recorded error
+    When Err is called
+    Then Unwrap returns a slice containing only the original error
+
+  # TestAddfMultipleCauses
+  Scenario: Wrap multiple causes together
+    Given two distinct errors
+    When Addf formats both using separate %w verbs
+    Then errors.Is finds each cause
+
+  # TestErrorsAsFirstMatch
+  Scenario: Find the first matching type
+    Given a wrapped parsing error followed by another parsing error
+    When errors.As searches the report
+    Then it retrieves the first parsing error
+
+  # TestFormatting/escaped_percent
+  Scenario: Format a literal percent sign
+    Given a format string containing %% and no arguments
+    When Addf and a failing Require record the message
+    Then both messages match fmt.Errorf
+
+  # TestFormatting/missing_argument
+  Scenario: Preserve a missing argument diagnostic
+    Given a numeric format verb without an argument
+    When Addf and a failing Require record the message
+    Then both messages match fmt.Errorf
+
+  # TestFormatting/extra_argument
+  Scenario: Preserve an extra argument diagnostic
+    Given a format string without verbs and one argument
+    When Addf and a failing Require record the message
+    Then both messages match fmt.Errorf
+
+  # TestRequireSkipsFormatting
+  Scenario: Format an argument only for a failed check
+    Given a Stringer that counts calls
+    When Require succeeds
+    Then the argument is not formatted and no error is recorded
+    When Require fails with the same argument
+    Then String is called once

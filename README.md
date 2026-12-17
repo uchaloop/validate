@@ -8,12 +8,12 @@ and preserves error causes for `errors.Is` and `errors.As`.
 
 [Install](#installation) · [Quick start](#quick-start) · [Contract](#how-it-works) · [Reference](#reference)
 
+This branch supports Go 1.20 or later.
+
 ## Installation
 
-Requires Go 1.27 or later.
-
 ```sh
-go get github.com/uchaloop/validate@latest
+go get github.com/uchaloop/validate
 ```
 
 ## Quick start
@@ -37,8 +37,10 @@ type Config struct {
 
 func (c Config) Validate() error {
 	var errs validate.Errors
+
 	errs.Require(c.Timeout > 0, "timeout must be positive, got %s", c.Timeout)
 	errs.Require(len(c.Host) != 0, "host is required")
+
 	return errs.Err()
 }
 
@@ -70,25 +72,15 @@ of errors in an earlier result. The underlying error objects remain shared;
 they are not deep-copied. Do not copy an Errors after first use. Synchronize
 access to an accumulator when any caller may add errors; there is no internal lock.
 
-`Require` retains its name for public compatibility, as an explicit exception
-to the formatting-function `f` suffix convention.
-
 ## Errors and safe checks
 
-Arguments are evaluated before Require is called, even when the condition is
-true. Guard dependent or expensive expressions with an ordinary `if`. Checking
-`value != nil` inside Require does not make an argument such as `value.Field`
-safe to evaluate.
-
-`Add(nil)` is ignored. An error interface containing a typed nil pointer is
-not nil and is recorded. Its Error method must support a nil receiver if the
-joined result will be formatted. The package does not use reflection to discard
-such values or recover panics in user error methods.
-
-`errors.Is` and `errors.As` can inspect recorded causes, including causes wrapped
-with `%w`. The accumulator does not sanitize messages or wrapped errors. Keep
-passwords, tokens and other secrets out of format arguments and sanitize external
-errors before exposing diagnostics.
+- Go evaluates all arguments before calling `Require`. Guard field access and
+  expensive expressions with an `if` when needed.
+- `Add(nil)` is ignored. A typed nil pointer in an error interface is recorded.
+  Its `Error` method must handle a nil receiver if the result is formatted.
+- Use `errors.Is` and `errors.As` to inspect causes, including those wrapped
+  with `%w`. Keep secrets out of messages and wrapped errors. Sanitize external
+  errors before exposing diagnostics.
 
 ## Reference
 
