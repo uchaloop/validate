@@ -14,8 +14,7 @@ type Config struct {
 	Timeout time.Duration
 }
 
-// Validate reports every problem in one pass. A config is fixed in a deployment
-// and rolled out, so one report is one round trip.
+// Validate reports all host and timeout errors in one pass.
 func (c Config) Validate() error {
 	var errs validate.Errors
 
